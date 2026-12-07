@@ -288,6 +288,12 @@ public:
     int tabRadius = 8; // 标签顶部圆角半径
     int textLeftMargin = 12; // 文字左侧内边距
     int textRightMargin = 10; // 文字右侧内边距
+    FluentTabViewFont::TextHorizontalAlignment horizontalAlignment =
+        FluentTabViewFont::HorizontalLeft; // 文字在标签内的水平对齐方式
+    FluentTabViewFont::TextVerticalAlignment verticalAlignment =
+        FluentTabViewFont::VerticalCenter; // 文字在标签内的垂直对齐方式
+    FluentTabViewFont::IconTextPosition iconPosition =
+        FluentTabViewFont::IconBeforeText; // 图标与文字的相对位置
     bool closeButtonsVisible = false; // 是否绘制关闭按钮
     bool underlineMode = false; // 是否绘制底部下划线滑条
     QPixmap defaultPixmap; // 未显式设置图标时使用的默认图片
@@ -601,29 +607,82 @@ private:
             }
         }
 
-        // 内容区 = 标签矩形扣掉左右文字边距; 有图标时再为图标留出空间和 6px 间隔
+        // 内容区 = 标签矩形扣掉左右文字边距, 关闭按钮可见时再让出右侧空间
         QRect contentRectangle =
             rectangle.toAlignedRect().adjusted(textLeftMargin, 0, -textRightMargin, 0); // 从标签范围中扣除左右内容边距
+        if (closeButtonsVisible == true) {
+            contentRectangle.setRight(
+                closeButtonRectangle(index).left() - 3 + horizontalOffset); // 在关闭按钮前预留 3 像素空隙
+        }
+
+        // 图标与文字按配置的位置关系各自占据一块区域, 互不重叠
+        QRect textRectangle = contentRectangle; // 文字区域先取整个内容区
         QIcon icon = tabIcon(index); // 优先使用当前标签单独设置的图标
         if (icon.isNull() == true) {
             icon = QIcon(defaultPixmap); // 未设置标签图标时使用默认图片
         }
         if (icon.isNull() == false) {
             const QSize iconDimensions = iconSize(); // 读取配置的标签图标尺寸
-            const QRect iconRectangle(contentRectangle.left(), (preferredHeight + 8 - iconDimensions.height()) / 2,
-                iconDimensions.width(), iconDimensions.height()); // 图标置于内容左侧并在标签有效高度内居中
+            const int iconWidth = qMin(iconDimensions.width(), contentRectangle.width()); // 图标宽度不超过内容区
+            const int iconHeight = qMin(iconDimensions.height(), contentRectangle.height()); // 图标高度不超过内容区
+            QRect iconRectangle; // 记录最终图标绘制位置
+            switch (iconPosition) {
+            case FluentTabViewFont::IconBeforeText:
+                // 图标在文字左侧, 文字区域从图标右边开始
+                iconRectangle = QRect(contentRectangle.left(),
+                    contentRectangle.center().y() - iconHeight / 2, iconWidth, iconHeight);
+                textRectangle.setLeft(iconRectangle.right() + 6); // 图标与文字间隔 6 像素
+                break;
+            case FluentTabViewFont::IconAfterText:
+                // 图标在文字右侧, 文字区域在图标左边结束
+                iconRectangle = QRect(contentRectangle.right() - iconWidth,
+                    contentRectangle.center().y() - iconHeight / 2, iconWidth, iconHeight);
+                textRectangle.setRight(iconRectangle.left() - 6); // 图标与文字间隔 6 像素
+                break;
+            case FluentTabViewFont::IconAboveText:
+                // 图标在文字上方, 文字区域从图标下方开始
+                iconRectangle = QRect(contentRectangle.center().x() - iconWidth / 2,
+                    contentRectangle.top(), iconWidth, iconHeight);
+                textRectangle.setTop(iconRectangle.bottom() + 2); // 图标与文字间隔 2 像素
+                break;
+            case FluentTabViewFont::IconBelowText:
+                // 图标在文字下方, 文字区域在图标上方结束
+                iconRectangle = QRect(contentRectangle.center().x() - iconWidth / 2,
+                    contentRectangle.bottom() - iconHeight, iconWidth, iconHeight);
+                textRectangle.setBottom(iconRectangle.top() - 2); // 图标与文字间隔 2 像素
+                break;
+            }
+            iconRectangle.translate(horizontalOffset, 0); // 拖动标签时图标跟随水平位移
             QIcon::Mode iconMode = QIcon::Disabled; // 默认按禁用状态绘制图标
             if (isTabEnabled(index) == true) {
                 iconMode = QIcon::Normal; // 可用标签显示正常图标
             }
             icon.paint(&painter, iconRectangle, Qt::AlignCenter, iconMode); // 按照标签可用状态绘制图标
-            contentRectangle.setLeft(iconRectangle.right() + 6); // 文字从图标右侧 6 像素处开始
         }
 
-        if (closeButtonsVisible == true) {
-            // 关闭按钮占用右侧空间, 文字右边界提前 3px, 避免重叠
-            contentRectangle.setRight(
-                closeButtonRectangle(index).left() - 3 + horizontalOffset); // 在关闭按钮前预留 3 像素空隙
+        // 水平对齐决定文字靠左, 居中或靠右, 垂直对齐决定文字靠上, 居中或靠下
+        Qt::Alignment textFlags = Qt::Alignment(); // 最终传给 drawText 的对齐标志, 初始为空标志集
+        switch (horizontalAlignment) {
+        case FluentTabViewFont::HorizontalLeft:
+            textFlags |= Qt::AlignLeft; // 文字靠左
+            break;
+        case FluentTabViewFont::HorizontalCenter:
+            textFlags |= Qt::AlignHCenter; // 文字水平居中
+            break;
+        case FluentTabViewFont::HorizontalRight:
+            textFlags |= Qt::AlignRight; // 文字靠右
+            break;
+        }
+        switch (verticalAlignment) {
+        case FluentTabViewFont::VerticalTop:
+            textFlags |= Qt::AlignTop; // 文字靠上
+            break;
+        case FluentTabViewFont::VerticalCenter:
+            textFlags |= Qt::AlignVCenter; // 文字垂直居中
+            break;
+        case FluentTabViewFont::VerticalBottom:
+            textFlags |= Qt::AlignBottom; // 文字靠下
+            break;
         }
 
         // 文字颜色始终由 textColor 决定;underline 模式不改变标签文字颜色
@@ -633,8 +692,8 @@ private:
         }
         painter.setPen(renderedTextColor); // 应用当前标签对应的文字颜色
         const QString text = fontMetrics().elidedText(
-            tabText(index), elideMode(), qMax(0, contentRectangle.width())); // 按实际剩余宽度省略过长标题
-        painter.drawText(contentRectangle, Qt::AlignVCenter | Qt::AlignLeft, text); // 标题左对齐并垂直居中
+            tabText(index), elideMode(), qMax(0, textRectangle.width())); // 按实际剩余宽度省略过长标题
+        painter.drawText(textRectangle, textFlags, text); // 按配置的水平与垂直对齐方式绘制标题
 
         if (closeButtonsVisible == true) {
             drawCloseButton(&painter, index, horizontalOffset); // 关闭按钮与拖动标签保持相同位移
@@ -683,13 +742,17 @@ private:
 
 // 构造: 搭建标签栏, 滚动按钮与页面栈, 并连接各控件之间的联动信号
 FluentTabView::FluentTabView(QWidget *parent)
-    : FluentTabViewBehavior(parent), tabBarContainer(new SolidBackedWidget(this)),
+    : FluentTabViewFont(parent), tabBarContainer(new SolidBackedWidget(this)),
       tabBarViewport(new TransparentViewport(tabBarContainer)), tabBarWidget(new FluentTabBar(tabBarViewport)),
       backButton(new StripButton(StripButton::Back, tabBarContainer)),
       forwardButton(new StripButton(StripButton::Forward, tabBarContainer)),
       addButton(new StripButton(StripButton::Add, tabBarContainer)), pageStack(new SolidBackedStack(this))
 {
     initializeLayout(); // 创建布局并配置内部按钮
+    setTabsClosable(true); // 默认显示标签关闭按钮
+    setTabsMovable(true); // 默认允许拖动标签排序
+    setAutoAddRemovePages(true); // 默认点击加号或关闭按钮时自动增删页面
+    setAddButtonVisible(true); // 默认显示新增标签按钮
     connectInteractions(); // 连接页面和标签的双向联动
     updateAppearance(); // 将外观属性应用到标签栏和页面背景
 }
@@ -701,6 +764,7 @@ FluentTabView::~FluentTabView()
     disconnect(pageStack, nullptr, this, nullptr); // 停止页面同步回调
     for (QWidget *page : originalPageMarkers.keys()) {
         page->removeEventFilter(this); // 不再接收页面销毁阶段的属性事件
+        disconnect(page, &QWidget::windowTitleChanged, this, nullptr); // 停止标题同步, 避免析构阶段访问标签栏
         disconnect(page, &QObject::destroyed, this, nullptr); // 解除页面销毁监听, 避免移除后继续修改标签
     }
 }
@@ -878,6 +942,20 @@ int FluentTabView::insertTab(int index, QWidget *page, const QIcon &icon, const 
         tabBarWidget->setCurrentIndex(pageStack->currentIndex()); // 在解除信号屏蔽前对齐两个容器的选择
     }
     page->installEventFilter(this); // 跟踪页面图标动态属性
+    connect(page, &QWidget::windowTitleChanged, this, [this, page](const QString &title) {
+        const int changedIndex = indexOf(page); // 标题变化时页面可能已被移除
+        if (changedIndex < 0) {
+            return; // 页面不属于此容器时忽略
+        }
+        if (tabBarWidget->tabText(changedIndex) == title) {
+            return; // 文字相同时不重复更新
+        }
+        tabBarWidget->setTabText(changedIndex, title); // 把页面标题同步到标签
+        layoutStrip(true); // 标题变化后重新计算省略与滚动
+        if (changedIndex == currentIndex()) {
+            emit pageTitleChanged(title); // 当前页改名时通知 Designer 刷新属性表
+        }
+    });
     connect(page, &QObject::destroyed, this, [this, page] {
         const int removedIndex = pageStack->indexOf(page); // destroyed 在页面栈移除前发送
         originalPageMarkers.remove(page); // 销毁页面后不再保留其背景备份
@@ -924,7 +1002,35 @@ QString FluentTabView::tabText(int index) const
 }
 void FluentTabView::setTabText(int index, const QString &text)
 {
-    tabBarWidget->setTabText(index, text); // 更新标题, 页面对象不变
+    QWidget *page = widget(index); // 找到标签对应的页面
+    if (page == nullptr) {
+        return; // 索引无效时不更新任何内容
+    }
+    const QSignalBlocker titleBlocker(page); // 回写标题期间屏蔽同名信号, 避免循环调用
+    page->setWindowTitle(text); // 页面标题是 Designer 持久化的名称来源
+    tabBarWidget->setTabText(index, text); // 更新标签文字, 页面对象不变
+    layoutStrip(true); // 标题变化后重新计算省略与滚动
+    if (index == currentIndex()) {
+        emit pageTitleChanged(text); // 当前页改名时通知 Designer 刷新属性表
+    }
+}
+
+QString FluentTabView::pageTitle() const
+{
+    const int index = currentIndex(); // 以当前选中页为编辑目标
+    if (index < 0) {
+        return QString(); // 没有页面时返回空标题
+    }
+    return tabText(index); // 返回当前页标签文字
+}
+
+void FluentTabView::setPageTitle(const QString &title)
+{
+    const int index = currentIndex(); // 以当前选中页为编辑目标
+    if (index < 0) {
+        return; // 没有页面时忽略设置
+    }
+    setTabText(index, title); // 统一走标签文字接口, 同时回写页面标题
 }
 QIcon FluentTabView::tabIcon(int index) const
 {
@@ -953,6 +1059,7 @@ QWidget *FluentTabView::takeTab(int index)
     const int previousIndex = currentIndex(); // 用于判断操作是否改变当前索引
     QWidget *previousPage = currentWidget(); // 保留原选中页面, 避免索引移动后切换到其他页
     page->removeEventFilter(this); // 停止管理已取出的页面
+    disconnect(page, &QWidget::windowTitleChanged, this, nullptr); // 停止标题同步, 取出的页面改名不再影响标签
     disconnect(page, &QObject::destroyed, this, nullptr); // 解除页面销毁监听, 避免移除后继续修改标签
     {
         const QSignalBlocker tabBlocker(tabBarWidget); // 标签结构更新完成前不转发选择变化
@@ -985,6 +1092,16 @@ void FluentTabView::clear(bool deletePages)
     while (count() > 0) {
         removeTab(count() - 1, deletePages); // 从末尾清理, 避免剩余页面反复移动索引
     }
+}
+
+void FluentTabView::moveTab(int from, int to)
+{
+    if (from < 0 || from >= count() || to < 0 || to >= count() || from == to) {
+        return; // 索引相同或越界时不调整顺序
+    }
+    tabBarWidget->moveTab(from, to); // 移动标签, tabMoved 连接会同步页面栈顺序
+    lastIndicatorIndex = currentIndex(); // 重设下一次滑条动画的起始索引
+    layoutStrip(true); // 重新分配标签宽度并确保当前标签可见
 }
 
 // 标签交互开关: 关闭按钮与拖动能力的读取和设置
@@ -1437,6 +1554,12 @@ void FluentTabView::updateAppearance()
     customTabBar->tabRadius = tabRadiusValue; // 同步标签顶部圆角
     customTabBar->textLeftMargin = textLeftMarginValue; // 同步标题区域左边距
     customTabBar->textRightMargin = textRightMarginValue; // 同步标题区域右边距
+    customTabBar->horizontalAlignment = textHorizontalAlignmentValue; // 同步文字水平对齐
+    customTabBar->verticalAlignment = textVerticalAlignmentValue; // 同步文字垂直对齐
+    customTabBar->iconPosition = iconTextPositionValue; // 同步图标与文字的相对位置
+    if (tabFontOverridden == true) {
+        tabBarWidget->setFont(tabFontValue); // 显式设置字体时应用到内部标签栏
+    }
     // 最外层边框: 让子控件缩进, 避免它们盖住边框描边
     layout()->setContentsMargins(
         borderWidthValue, borderWidthValue, borderWidthValue, borderWidthValue); // 为外框预留绘制空间
@@ -1590,4 +1713,90 @@ void FluentTabView::scrollStrip(int direction)
     scrollOffset +=
         direction * static_cast<FluentTabBar *>(tabBarWidget)->allocatedWidth; // 每次箭头操作移动一个完整标签宽度
     layoutStrip(false); // 只滚动视口, 不将选中标签重新拉回
+}
+
+// 字体属性: 默认沿用外层控件字体, 显式设置后才写入内部标签栏
+QFont FluentTabView::tabFont() const
+{
+    if (tabFontOverridden == true) {
+        return tabFontValue; // 返回用户显式设置的字体
+    }
+    return QWidget::font(); // 未显式设置时沿用外层控件字体
+}
+
+void FluentTabView::setTabFont(const QFont &font)
+{
+    const QFont previousFont = tabFont(); // 记录原字体用于判断是否需要通知
+    tabFontValue = font; // 保存显式设置的字体
+    tabFontOverridden = true; // 之后字号调整与此字体绑定
+    tabBarWidget->setFont(font); // 内部标签栏使用新字体绘制标题
+    static_cast<FluentTabBar *>(tabBarWidget)->refreshGeometry(); // 字体尺寸变化后重算标签矩形
+    layoutStrip(true); // 重新分配标签宽度并确保当前标签可见
+    if (tabFont() != previousFont) {
+        emit tabFontChanged(tabFont()); // 通知字体已改变
+    }
+    if (tabFontSize() != previousFont.pointSize()) {
+        emit tabFontSizeChanged(tabFontSize()); // 字号随字体变化时一并通知
+    }
+}
+
+int FluentTabView::tabFontSize() const
+{
+    return tabFont().pointSize(); // 字号直接取自当前生效字体
+}
+
+void FluentTabView::setTabFontSize(int size)
+{
+    const int boundedSize = qMax(1, size); // 字号至少为 1, 避免无效字体
+    if (tabFontSize() == boundedSize) {
+        return; // 字号未变时不重复设置
+    }
+    QFont updatedFont = tabFont(); // 以当前生效字体为基础
+    updatedFont.setPointSize(boundedSize); // 只替换号数, 保留字体族与样式
+    setTabFont(updatedFont); // 复用字体设置流程完成同步和通知
+}
+
+FluentTabViewFont::TextHorizontalAlignment FluentTabView::textHorizontalAlignment() const
+{
+    return textHorizontalAlignmentValue; // 返回当前文字水平对齐方式
+}
+
+void FluentTabView::setTextHorizontalAlignment(TextHorizontalAlignment alignment)
+{
+    const auto previousValue = textHorizontalAlignment(); // 记录原对齐方式
+    textHorizontalAlignmentValue = alignment; // 更新水平对齐配置
+    updateAppearance(); // 将新配置同步到内部标签栏并重绘
+    if (textHorizontalAlignment() != previousValue) {
+        emit textHorizontalAlignmentChanged(textHorizontalAlignment()); // 通知对齐方式已改变
+    }
+}
+
+FluentTabViewFont::TextVerticalAlignment FluentTabView::textVerticalAlignment() const
+{
+    return textVerticalAlignmentValue; // 返回当前文字垂直对齐方式
+}
+
+void FluentTabView::setTextVerticalAlignment(TextVerticalAlignment alignment)
+{
+    const auto previousValue = textVerticalAlignment(); // 记录原对齐方式
+    textVerticalAlignmentValue = alignment; // 更新垂直对齐配置
+    updateAppearance(); // 将新配置同步到内部标签栏并重绘
+    if (textVerticalAlignment() != previousValue) {
+        emit textVerticalAlignmentChanged(textVerticalAlignment()); // 通知对齐方式已改变
+    }
+}
+
+FluentTabViewFont::IconTextPosition FluentTabView::iconTextPosition() const
+{
+    return iconTextPositionValue; // 返回当前图标与文字的相对位置
+}
+
+void FluentTabView::setIconTextPosition(IconTextPosition position)
+{
+    const auto previousValue = iconTextPosition(); // 记录原排布方式
+    iconTextPositionValue = position; // 更新图标与文字的排布
+    updateAppearance(); // 将新配置同步到内部标签栏并重绘
+    if (iconTextPosition() != previousValue) {
+        emit iconTextPositionChanged(iconTextPosition()); // 通知排布方式已改变
+    }
 }

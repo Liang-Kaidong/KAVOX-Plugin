@@ -15,6 +15,7 @@
 
 // 基础 Qt 类型: 颜色, 图标, 像素图, 尺寸, 字符串以及通用控件基类
 #include <QColor>
+#include <QFont>
 #include <QHash>
 #include <QIcon>
 #include <QPixmap>
@@ -407,11 +408,99 @@ public slots:
     virtual void setCurrentWidget(QWidget *page) = 0;
 };
 
+// 标签文字与图标排布配置, 单独成组便于 Designer 集中编辑字体相关属性
+class FLUENTTABVIEW_EXPORT FluentTabViewFont : public FluentTabViewBehavior
+{
+    Q_OBJECT
+public:
+    // 文字在标签内的水平对齐方式, 注册后可在 Designer 下拉框选择
+    enum TextHorizontalAlignment
+    {
+        HorizontalLeft, // 文字靠左对齐, 默认排布
+        HorizontalCenter, // 文字水平居中
+        HorizontalRight // 文字靠右对齐
+    };
+    Q_ENUM(TextHorizontalAlignment)
+
+    // 文字在标签内的垂直对齐方式, 注册后可在 Designer 下拉框选择
+    enum TextVerticalAlignment
+    {
+        VerticalTop, // 文字靠上对齐
+        VerticalCenter, // 文字垂直居中, 默认排布
+        VerticalBottom // 文字靠下对齐
+    };
+    Q_ENUM(TextVerticalAlignment)
+
+    // 图标相对文字的四种排布方式, 注册后可在 Designer 下拉框选择
+    enum IconTextPosition
+    {
+        IconBeforeText, // 图标在文字左侧, 默认排布
+        IconAfterText, // 图标在文字右侧
+        IconAboveText, // 图标在文字上方
+        IconBelowText // 图标在文字下方
+    };
+    Q_ENUM(IconTextPosition)
+
+    // 标签文字使用的字体, 设置后统一作用于内部标签栏
+    Q_PROPERTY(QFont tabFont READ tabFont WRITE setTabFont NOTIFY tabFontChanged)
+    // 字体号数单独暴露, 便于在 Designer 中只调整字号
+    Q_PROPERTY(int tabFontSize READ tabFontSize WRITE setTabFontSize NOTIFY tabFontSizeChanged)
+    // 文字在标签内的水平对齐方式
+    Q_PROPERTY(TextHorizontalAlignment textHorizontalAlignment READ textHorizontalAlignment WRITE setTextHorizontalAlignment NOTIFY textHorizontalAlignmentChanged)
+    // 文字在标签内的垂直对齐方式
+    Q_PROPERTY(TextVerticalAlignment textVerticalAlignment READ textVerticalAlignment WRITE setTextVerticalAlignment NOTIFY textVerticalAlignmentChanged)
+    // 图标与文字的相对位置
+    Q_PROPERTY(IconTextPosition iconTextPosition READ iconTextPosition WRITE setIconTextPosition NOTIFY iconTextPositionChanged)
+
+    // 初始化字体属性层及其继承的行为配置
+    explicit FluentTabViewFont(QWidget *parent = nullptr) : FluentTabViewBehavior(parent)
+    {
+    }
+
+    // 使用继承链的默认资源释放逻辑
+    ~FluentTabViewFont() override = default;
+
+    // 读取当前标签文字字体
+    virtual QFont tabFont() const = 0;
+    // 读取当前字体号数
+    virtual int tabFontSize() const = 0;
+    // 读取文字水平对齐方式
+    virtual TextHorizontalAlignment textHorizontalAlignment() const = 0;
+    // 读取文字垂直对齐方式
+    virtual TextVerticalAlignment textVerticalAlignment() const = 0;
+    // 读取图标与文字的相对位置
+    virtual IconTextPosition iconTextPosition() const = 0;
+
+signals:
+    // 标签文字字体发生变化
+    void tabFontChanged(const QFont &font);
+    // 字体号数发生变化
+    void tabFontSizeChanged(int size);
+    // 文字水平对齐方式发生变化
+    void textHorizontalAlignmentChanged(TextHorizontalAlignment alignment);
+    // 文字垂直对齐方式发生变化
+    void textVerticalAlignmentChanged(TextVerticalAlignment alignment);
+    // 图标与文字的相对位置发生变化
+    void iconTextPositionChanged(IconTextPosition position);
+
+public slots:
+    // 设置标签文字字体并同步到内部标签栏
+    virtual void setTabFont(const QFont &font) = 0;
+    // 只调整字体号数, 字体其余属性保持不变
+    virtual void setTabFontSize(int size) = 0;
+    // 设置文字水平对齐方式
+    virtual void setTextHorizontalAlignment(TextHorizontalAlignment alignment) = 0;
+    // 设置文字垂直对齐方式
+    virtual void setTextVerticalAlignment(TextVerticalAlignment alignment) = 0;
+    // 设置图标与文字的相对位置
+    virtual void setIconTextPosition(IconTextPosition position) = 0;
+};
+
 /**
  * 组合标签栏与页面栈, 提供页面增删, 切换, 拖动排序和滚动
- * 属性按边框, 外观, 布局和行为分组, 此类负责具体读写和内部同步
+ * 属性按边框, 外观, 布局, 行为与字体分组, 此类负责具体读写和内部同步
  */
-class FLUENTTABVIEW_EXPORT FluentTabView : public FluentTabViewBehavior
+class FLUENTTABVIEW_EXPORT FluentTabView : public FluentTabViewFont
 {
     Q_OBJECT
 
@@ -419,6 +508,9 @@ class FLUENTTABVIEW_EXPORT FluentTabView : public FluentTabViewBehavior
     Q_PROPERTY(int currentIndex READ currentIndex WRITE setCurrentIndex NOTIFY currentChanged)
     // 页面数量仅用于查询
     Q_PROPERTY(int count READ count STORED false)
+    // 当前页标签文字, 供 Designer 属性编辑器直接编辑, 真正名称保存在页面 windowTitle 中
+    // STORED false 避免单独写入 ui 文件, 防止与页面标题形成两份数据
+    Q_PROPERTY(QString pageTitle READ pageTitle WRITE setPageTitle NOTIFY pageTitleChanged STORED false)
 
 public:
     // 构造函数: 创建标签栏, 滚动按钮和页面栈, 并完成初始布局与配色
@@ -485,6 +577,12 @@ public:
      * @param deletePages 为 true 时延迟销毁页面, 为 false 时保留隐藏页面
      */
     void clear(bool deletePages = true);
+    /**
+     * 把标签从原位置移动到目标位置, 页面栈顺序随标签同步
+     * @param from 原标签索引
+     * @param to 目标标签索引, 越界时限制到有效范围
+     */
+    void moveTab(int from, int to);
 
     // 读取指定位置的页面指针
     QWidget *widget(int index) const;
@@ -498,8 +596,12 @@ public:
     QWidget *currentWidget() const;
     // 读取指定标签的文字
     QString tabText(int index) const;
-    // 设置指定标签的文字
+    // 设置指定标签的文字, 同时把标题同步到对应页面, 保证 Designer 改名后能持久化
     void setTabText(int index, const QString &text);
+    // 读取当前页标题, 供 Designer 属性编辑器显示为可编辑的假属性
+    QString pageTitle() const;
+    // 设置当前页标题, 内部转调 setTabText 完成标签与页面同步
+    void setPageTitle(const QString &title);
     // 读取指定标签的图标
     QIcon tabIcon(int index) const;
     // 设置指定标签的图标
@@ -565,8 +667,23 @@ public:
     // 读取统一圆角
     int borderRadius() const override;
 
+    // 读取标签文字字体
+    QFont tabFont() const override;
+    // 读取标签字体号数
+    int tabFontSize() const override;
+    // 读取文字水平对齐方式
+    TextHorizontalAlignment textHorizontalAlignment() const override;
+    // 读取文字垂直对齐方式
+    TextVerticalAlignment textVerticalAlignment() const override;
+    // 读取图标与文字的相对位置
+    IconTextPosition iconTextPosition() const override;
+
     // 当页面携带 tabPixmap 属性变化时, 同步刷新对应标签图标
     void updatePageIcon(QWidget *page);
+
+signals:
+    // 标签文字发生变化, Designer 借此刷新当前页属性并把标题写入 ui 文件
+    void pageTitleChanged(const QString &title);
 
 public slots:
     // 切换当前标签
@@ -628,6 +745,17 @@ public slots:
     // 设置统一圆角
     void setBorderRadius(int radius) override;
 
+    // 设置标签文字字体
+    void setTabFont(const QFont &font) override;
+    // 设置标签字体号数
+    void setTabFontSize(int size) override;
+    // 设置文字水平对齐方式
+    void setTextHorizontalAlignment(TextHorizontalAlignment alignment) override;
+    // 设置文字垂直对齐方式
+    void setTextVerticalAlignment(TextVerticalAlignment alignment) override;
+    // 设置图标与文字的相对位置
+    void setIconTextPosition(IconTextPosition position) override;
+
 protected:
     // 尺寸变化时重新计算四角背景轮廓
     void resizeEvent(QResizeEvent *event) override;
@@ -675,6 +803,11 @@ private:
     bool autoAddRemovePagesValue = true; // 点击加号或关闭按钮时是否自动增删页面
     bool underlineIndicatorValue = false; // 是否启用下划线滑动指示器
     QPixmap tabPixmapValue; // 未显式设置图标时使用的默认图片
+    QFont tabFontValue; // 标签文字字体, 默认继承控件字体
+    bool tabFontOverridden = false; // 是否显式设置过字体, 未设置时沿用外层控件字体
+    TextHorizontalAlignment textHorizontalAlignmentValue = HorizontalLeft; // 文字水平对齐, 默认靠左
+    TextVerticalAlignment textVerticalAlignmentValue = VerticalCenter; // 文字垂直对齐, 默认居中
+    IconTextPosition iconTextPositionValue = IconBeforeText; // 图标与文字的相对位置, 默认图标在左
     // 初始颜色采用浅色标签栏配色
     QColor barColorValue = QColor(204, 222, 236); // 标签栏背景颜色 #CCDEEC
     QColor selectedTabColorValue = QColor(240, 245, 249); // 选中标签背景颜色 #F0F5F9
