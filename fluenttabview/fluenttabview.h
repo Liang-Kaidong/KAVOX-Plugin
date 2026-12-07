@@ -182,10 +182,14 @@ class FLUENTTABVIEW_EXPORT FluentTabViewAppearance : public FluentTabViewBorder
     Q_PROPERTY(QColor selectedTabColor READ selectedTabColor WRITE setSelectedTabColor NOTIFY selectedTabColorChanged)
     // 鼠标悬停标签的背景颜色
     Q_PROPERTY(QColor hoverTabColor READ hoverTabColor WRITE setHoverTabColor NOTIFY hoverTabColorChanged)
-    // 标签文字颜色
-    Q_PROPERTY(QColor textColor READ textColor WRITE setTextColor NOTIFY textColorChanged)
-    // 下划线滑条等强调色
+    // 下划线滑条(导航条)颜色
     Q_PROPERTY(QColor accentColor READ accentColor WRITE setAccentColor NOTIFY accentColorChanged)
+    // 新增标签按钮的符号颜色
+    Q_PROPERTY(QColor addButtonColor READ addButtonColor WRITE setAddButtonColor NOTIFY addButtonColorChanged)
+    // 标签关闭符号的颜色
+    Q_PROPERTY(QColor closeButtonColor READ closeButtonColor WRITE setCloseButtonColor NOTIFY closeButtonColorChanged)
+    // 左右切换按钮的符号颜色
+    Q_PROPERTY(QColor scrollButtonColor READ scrollButtonColor WRITE setScrollButtonColor NOTIFY scrollButtonColorChanged)
     // 页面区域背景颜色
     Q_PROPERTY(QColor pageColor READ pageColor WRITE setPageColor NOTIFY pageColorChanged)
 public:
@@ -205,10 +209,14 @@ public:
     virtual QColor selectedTabColor() const = 0;
     // 读取悬停标签背景颜色
     virtual QColor hoverTabColor() const = 0;
-    // 读取标签文字颜色
-    virtual QColor textColor() const = 0;
-    // 读取强调色
+    // 读取导航条颜色
     virtual QColor accentColor() const = 0;
+    // 读取新增标签按钮的符号颜色
+    virtual QColor addButtonColor() const = 0;
+    // 读取标签关闭符号的颜色
+    virtual QColor closeButtonColor() const = 0;
+    // 读取左右切换按钮的符号颜色
+    virtual QColor scrollButtonColor() const = 0;
     // 读取页面区域背景颜色
     virtual QColor pageColor() const = 0;
 signals:
@@ -224,10 +232,14 @@ signals:
     void selectedTabColorChanged(const QColor &color);
     // 悬停标签背景颜色发生变化
     void hoverTabColorChanged(const QColor &color);
-    // 标签文字颜色发生变化
-    void textColorChanged(const QColor &color);
-    // 强调色发生变化
+    // 导航条颜色发生变化
     void accentColorChanged(const QColor &color);
+    // 新增按钮符号颜色发生变化
+    void addButtonColorChanged(const QColor &color);
+    // 关闭符号颜色发生变化
+    void closeButtonColorChanged(const QColor &color);
+    // 切换按钮符号颜色发生变化
+    void scrollButtonColorChanged(const QColor &color);
     // 页面背景颜色发生变化
     void pageColorChanged(const QColor &color);
 public slots:
@@ -243,10 +255,14 @@ public slots:
     virtual void setSelectedTabColor(const QColor &color) = 0;
     // 设置悬停标签背景颜色
     virtual void setHoverTabColor(const QColor &color) = 0;
-    // 设置标签文字颜色
-    virtual void setTextColor(const QColor &color) = 0;
-    // 设置强调色
+    // 设置导航条颜色
     virtual void setAccentColor(const QColor &color) = 0;
+    // 设置新增标签按钮的符号颜色
+    virtual void setAddButtonColor(const QColor &color) = 0;
+    // 设置标签关闭符号的颜色
+    virtual void setCloseButtonColor(const QColor &color) = 0;
+    // 设置左右切换按钮的符号颜色
+    virtual void setScrollButtonColor(const QColor &color) = 0;
     // 设置页面区域背景颜色
     virtual void setPageColor(const QColor &color) = 0;
 };
@@ -441,6 +457,8 @@ public:
     };
     Q_ENUM(IconTextPosition)
 
+    // 标签文字颜色, 只作用于标签标题, 不影响导航条和各类按钮
+    Q_PROPERTY(QColor tabTextColor READ tabTextColor WRITE setTabTextColor NOTIFY tabTextColorChanged)
     // 标签文字使用的字体, 设置后统一作用于内部标签栏
     Q_PROPERTY(QFont tabFont READ tabFont WRITE setTabFont NOTIFY tabFontChanged)
     // 字体号数单独暴露, 便于在 Designer 中只调整字号
@@ -460,6 +478,8 @@ public:
     // 使用继承链的默认资源释放逻辑
     ~FluentTabViewFont() override = default;
 
+    // 读取标签文字颜色
+    virtual QColor tabTextColor() const = 0;
     // 读取当前标签文字字体
     virtual QFont tabFont() const = 0;
     // 读取当前字体号数
@@ -472,6 +492,8 @@ public:
     virtual IconTextPosition iconTextPosition() const = 0;
 
 signals:
+    // 标签文字颜色发生变化
+    void tabTextColorChanged(const QColor &color);
     // 标签文字字体发生变化
     void tabFontChanged(const QFont &font);
     // 字体号数发生变化
@@ -484,6 +506,8 @@ signals:
     void iconTextPositionChanged(IconTextPosition position);
 
 public slots:
+    // 设置标签文字颜色, 只作用于标签标题
+    virtual void setTabTextColor(const QColor &color) = 0;
     // 设置标签文字字体并同步到内部标签栏
     virtual void setTabFont(const QFont &font) = 0;
     // 只调整字体号数, 字体其余属性保持不变
@@ -643,10 +667,14 @@ public:
     QColor selectedTabColor() const override;
     // 读取悬停标签背景色
     QColor hoverTabColor() const override;
-    // 读取文字颜色
-    QColor textColor() const override;
-    // 读取强调色
+    // 读取导航条颜色
     QColor accentColor() const override;
+    // 读取新增按钮符号颜色
+    QColor addButtonColor() const override;
+    // 读取关闭符号颜色
+    QColor closeButtonColor() const override;
+    // 读取切换按钮符号颜色
+    QColor scrollButtonColor() const override;
     // 读取页面背景色
     QColor pageColor() const override;
     // 读取文字省略模式
@@ -667,6 +695,8 @@ public:
     // 读取统一圆角
     int borderRadius() const override;
 
+    // 读取标签文字颜色
+    QColor tabTextColor() const override;
     // 读取标签文字字体
     QFont tabFont() const override;
     // 读取标签字体号数
@@ -723,10 +753,14 @@ public slots:
     void setSelectedTabColor(const QColor &color) override;
     // 设置悬停标签背景色
     void setHoverTabColor(const QColor &color) override;
-    // 设置文字颜色
-    void setTextColor(const QColor &color) override;
-    // 设置强调色
+    // 设置导航条颜色
     void setAccentColor(const QColor &color) override;
+    // 设置新增按钮符号颜色
+    void setAddButtonColor(const QColor &color) override;
+    // 设置关闭符号颜色
+    void setCloseButtonColor(const QColor &color) override;
+    // 设置切换按钮符号颜色
+    void setScrollButtonColor(const QColor &color) override;
     // 设置页面背景色
     void setPageColor(const QColor &color) override;
     // 设置文字省略模式
@@ -745,6 +779,8 @@ public slots:
     // 设置统一圆角
     void setBorderRadius(int radius) override;
 
+    // 设置标签文字颜色
+    void setTabTextColor(const QColor &color) override;
     // 设置标签文字字体
     void setTabFont(const QFont &font) override;
     // 设置标签字体号数
@@ -803,6 +839,7 @@ private:
     bool autoAddRemovePagesValue = true; // 点击加号或关闭按钮时是否自动增删页面
     bool underlineIndicatorValue = false; // 是否启用下划线滑动指示器
     QPixmap tabPixmapValue; // 未显式设置图标时使用的默认图片
+    QColor tabTextColorValue = QColor(25, 26, 26); // 标签文字颜色 #191A1A, 只作用于标题
     QFont tabFontValue; // 标签文字字体, 默认继承控件字体
     bool tabFontOverridden = false; // 是否显式设置过字体, 未设置时沿用外层控件字体
     TextHorizontalAlignment textHorizontalAlignmentValue = HorizontalLeft; // 文字水平对齐, 默认靠左
@@ -812,8 +849,10 @@ private:
     QColor barColorValue = QColor(204, 222, 236); // 标签栏背景颜色 #CCDEEC
     QColor selectedTabColorValue = QColor(240, 245, 249); // 选中标签背景颜色 #F0F5F9
     QColor hoverTabColorValue = QColor(197, 212, 227); // 悬停标签背景颜色 #C5D4E3
-    QColor textColorValue = QColor(25, 26, 26); // 标签文字颜色 #191A1A
-    QColor accentColorValue = QColor(0, 120, 212); // 强调色, 用于下划线滑条
+    QColor accentColorValue = QColor(0, 120, 212); // 导航条颜色, 用于下划线滑条
+    QColor addButtonColorValue = QColor(25, 26, 26); // 新增按钮符号颜色
+    QColor closeButtonColorValue = QColor(25, 26, 26); // 关闭符号颜色
+    QColor scrollButtonColorValue = QColor(25, 26, 26); // 左右切换按钮符号颜色
     QColor pageColorValue = QColor(240, 245, 249); // 页面区域背景颜色 #F0F5F9
 
     bool layoutInProgress = false; // 防止布局过程中递归调用 layoutStrip

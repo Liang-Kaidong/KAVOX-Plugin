@@ -217,7 +217,7 @@ protected:
             painter.setPen(Qt::NoPen); // 仅填充背景轮廓, 不额外描边
             painter.drawRoundedRect(QRectF(rect()).adjusted(3, 3, -3, -3), 4, 4); // 按钮四周留出 3 像素空隙
         }
-        QColor color = palette().color(QPalette::WindowText); // 符号颜色跟随按钮的文字调色板
+        QColor color = symbolColor; // 符号颜色来自该按钮组的独立配置
         if (isEnabled() == false) {
             color.setAlpha(75); // 禁用按钮降低符号不透明度
         }
@@ -240,6 +240,9 @@ protected:
         }
     }
 
+public:
+    // 符号颜色由外层按按钮类别设置, 默认浅色文字
+    QColor symbolColor = QColor(25, 26, 26);
 private:
     Glyph glyph; // 此按钮需要绘制的操作符号
 };
@@ -282,6 +285,7 @@ public:
     QColor selectedColor = QColor(240, 245, 249); // 选中标签底色 #F0F5F9
     QColor hoverColor = QColor(197, 212, 227); // 悬停标签底色 #C5D4E3
     QColor foregroundColor = QColor(25, 26, 26); // 标签文字颜色 #191A1A
+    QColor closeSymbolColor = QColor(25, 26, 26); // 关闭符号颜色, 独立于标签文字
     QColor accentColor = QColor(0, 120, 212); // 下划线滑条强调色
     QColor tabBorderColor = QColor(70, 85, 90, 45); // 标签自身描边颜色
     int tabBorderWidth = 0; // 标签描边宽度, 0 表示不绘制
@@ -685,7 +689,7 @@ private:
             break;
         }
 
-        // 文字颜色始终由 textColor 决定;underline 模式不改变标签文字颜色
+        // 文字颜色由 tabTextColor 决定;underline 模式不改变标签文字颜色
         QColor renderedTextColor = foregroundColor; // 使用正常标题颜色, 禁用时仅降低不透明度
         if (isTabEnabled(index) == false) {
             renderedTextColor.setAlpha(105); // 禁用标签的文字采用较低不透明度
@@ -719,7 +723,11 @@ private:
             painter->drawRoundedRect(rectangle, 4, 4); // 关闭按钮悬停底使用 4 像素圆角
         }
 
-        painter->setPen(QPen(foregroundColor, 1.25, Qt::SolidLine, Qt::RoundCap)); // 关闭符号使用前景色和圆头线段
+        QColor renderedCloseColor = closeSymbolColor; // 关闭符号使用独立配置的颜色
+        if (isTabEnabled(index) == false) {
+            renderedCloseColor.setAlpha(105); // 禁用标签的关闭符号同步降低不透明度
+        }
+        painter->setPen(QPen(renderedCloseColor, 1.25, Qt::SolidLine, Qt::RoundCap)); // 关闭符号使用圆头线段
         const QPointF center = QRectF(rectangle).center(); // 让关闭符号在按钮区域内居中
         painter->drawLine(center + QPoint(-4, -4), center + QPoint(4, 4)); // 绘制关闭符号左上至右下的斜线
         painter->drawLine(center + QPoint(4, -4), center + QPoint(-4, 4)); // 绘制关闭符号右上至左下的斜线
@@ -1392,17 +1400,45 @@ void FluentTabView::setHoverTabColor(const QColor &color)
         emit hoverTabColorChanged(hoverTabColor()); // 通知悬停标签背景色已改变
     }
 }
-QColor FluentTabView::textColor() const
+QColor FluentTabView::addButtonColor() const
 {
-    return textColorValue; // 返回当前标题文字颜色
+    return addButtonColorValue; // 返回新增按钮符号颜色
 }
-void FluentTabView::setTextColor(const QColor &color)
+void FluentTabView::setAddButtonColor(const QColor &color)
 {
-    const auto previousValue = textColor(); // 记录原标题文字颜色, 用于判断是否需要通知
-    textColorValue = color; // 更新标题文字颜色
-    updateAppearance(); // 将外观属性应用到标签栏和页面背景
-    if (textColor() != previousValue) {
-        emit textColorChanged(textColor()); // 通知标题文字颜色已改变
+    const auto previousValue = addButtonColor(); // 记录原符号颜色
+    addButtonColorValue = color; // 更新新增按钮符号颜色
+    updateAppearance(); // 同步到按钮并重绘
+    if (addButtonColor() != previousValue) {
+        emit addButtonColorChanged(addButtonColor()); // 通知颜色已改变
+    }
+}
+
+QColor FluentTabView::closeButtonColor() const
+{
+    return closeButtonColorValue; // 返回关闭符号颜色
+}
+void FluentTabView::setCloseButtonColor(const QColor &color)
+{
+    const auto previousValue = closeButtonColor(); // 记录原符号颜色
+    closeButtonColorValue = color; // 更新关闭符号颜色
+    updateAppearance(); // 同步到标签栏并重绘
+    if (closeButtonColor() != previousValue) {
+        emit closeButtonColorChanged(closeButtonColor()); // 通知颜色已改变
+    }
+}
+
+QColor FluentTabView::scrollButtonColor() const
+{
+    return scrollButtonColorValue; // 返回切换按钮符号颜色
+}
+void FluentTabView::setScrollButtonColor(const QColor &color)
+{
+    const auto previousValue = scrollButtonColor(); // 记录原符号颜色
+    scrollButtonColorValue = color; // 更新切换按钮符号颜色
+    updateAppearance(); // 同步到按钮并重绘
+    if (scrollButtonColor() != previousValue) {
+        emit scrollButtonColorChanged(scrollButtonColor()); // 通知颜色已改变
     }
 }
 QColor FluentTabView::accentColor() const
@@ -1547,8 +1583,9 @@ void FluentTabView::updateAppearance()
     auto *customTabBar = static_cast<FluentTabBar *>(tabBarWidget); // 访问内部自绘标签栏的配置
     customTabBar->selectedColor = selectedTabColorValue; // 同步选中标签背景色
     customTabBar->hoverColor = hoverTabColorValue; // 同步悬停标签背景色
-    customTabBar->foregroundColor = textColorValue; // 同步标题与关闭符号颜色
-    customTabBar->accentColor = accentColorValue; // 同步滑条强调色
+    customTabBar->foregroundColor = tabTextColorValue; // 标签文字色, 仅作用于标题
+    customTabBar->closeSymbolColor = closeButtonColorValue; // 关闭符号使用独立颜色
+    customTabBar->accentColor = accentColorValue; // 同步导航条滑条颜色
     customTabBar->tabBorderColor = tabBorderColorValue; // 同步标签自身的边线颜色
     customTabBar->tabBorderWidth = tabBorderWidthValue; // 同步标签自身的边线宽度
     customTabBar->tabRadius = tabRadiusValue; // 同步标签顶部圆角
@@ -1572,10 +1609,11 @@ void FluentTabView::updateAppearance()
     const QString pageStyle =
         QStringLiteral("QWidget[fluentTabViewPage=\"true\"] { background: transparent; }"); // 选择器仅匹配接管的页面
     pageStack->setStyleSheet(pageStyle); // 仅将带页面标记的控件背景设为透明
+    // 各类按钮使用独立符号颜色, 不再跟随标签文字色
+    static_cast<StripButton *>(backButton)->symbolColor = scrollButtonColorValue; // 左切换按钮
+    static_cast<StripButton *>(forwardButton)->symbolColor = scrollButtonColorValue; // 右切换按钮与左按钮同组
+    static_cast<StripButton *>(addButton)->symbolColor = addButtonColorValue; // 新增按钮单独一组
     for (auto *button : {backButton, forwardButton, addButton}) {
-        QPalette buttonPalette = button->palette(); // 保留按钮调色板中的其他颜色
-        buttonPalette.setColor(QPalette::WindowText, textColorValue); // 让操作符号与标签标题使用相同颜色
-        button->setPalette(buttonPalette); // 同步按钮调色板
         button->update(); // 请求重新绘制
     }
     tabBarContainer->setFixedHeight(tabHeight()); // 初始布局和外观更新使用当前实际高度
@@ -1798,5 +1836,21 @@ void FluentTabView::setIconTextPosition(IconTextPosition position)
     updateAppearance(); // 将新配置同步到内部标签栏并重绘
     if (iconTextPosition() != previousValue) {
         emit iconTextPositionChanged(iconTextPosition()); // 通知排布方式已改变
+    }
+}
+
+// 标签文字颜色: 只作用于标签标题, 与导航条和按钮符号颜色彼此独立
+QColor FluentTabView::tabTextColor() const
+{
+    return tabTextColorValue; // 返回标签标题颜色
+}
+
+void FluentTabView::setTabTextColor(const QColor &color)
+{
+    const QColor previousValue = tabTextColor(); // 记录原颜色用于判断是否需要通知
+    tabTextColorValue = color; // 更新标签标题颜色
+    updateAppearance(); // 同步到内部标签栏并重绘
+    if (tabTextColor() != previousValue) {
+        emit tabTextColorChanged(tabTextColor()); // 通知标题颜色已改变
     }
 }
